@@ -44,7 +44,17 @@ try:
     )
 except ImportError:
     # reportlab optional; PDF export will be skipped if missing
-    A4 = None
+    A4 = None  # type: ignore[misc]
+    colors = None
+    TA_CENTER = None  # type: ignore[misc]
+    ParagraphStyle = None
+    getSampleStyleSheet = None
+    cm = None  # type: ignore[misc]
+    Paragraph = None
+    SimpleDocTemplate = None
+    Spacer = None
+    Table = None
+    TableStyle = None
 
 # =============================================================
 # INPUTS — edit only this section
@@ -69,7 +79,7 @@ ABONAMENTE_PERSONALE = {
     "Uber One": 4.99,
     "Revolut Premium": 7.99,
     "Barclays Finance": 65.32,
-    "Massage": 120.00,
+    "Massage": 100.00,
     "Nails": 38.00,
 }
 
@@ -84,10 +94,10 @@ TRANSPORT_MAMA = 60.00
 FITNESS_AL_MEU = 72.00
 
 REPAYMENTS_PERSONALE = {
-    "Capital": 0,
+    "Capital":  0.00,
     "Vanquis": 10.00,
-    "PayPal": 12.07,
-    "Amazon": 50.53,
+    "PayPal":   0.00,
+    "Amazon":  32.20,
 }
 
 COSTURI_LOCUINTA = {
@@ -103,19 +113,19 @@ COSTURI_LOCUINTA = {
 # Balances are current outstanding amounts that need to be reimbursed to the cards.
 CREDIT_CARDS = {
     "Capital": {
-        "balance": 0,
-        "direct_debit": 0,
-        "due_day": 28,
+        "balance":      0.00,
+        "direct_debit": 0.00,
+        "due_day":        28,
     },
     "Vanquis": {
-        "balance": 317.10,
-        "direct_debit": 10.00,
-        "due_day": 30,
+        "balance":      317.10,
+        "direct_debit":  10.00,
+        "due_day":          30,
     },
     "PayPal": {
-        "balance": 241.83,
-        "direct_debit": 9.98,
-        "due_day": 28,
+        "balance":      0.00,
+        "direct_debit": 0.00,
+        "due_day":       28,
     },
 }
 
@@ -259,10 +269,10 @@ def costuri_baza_eu() -> dict[str, float]:
     # `REPAYMENTS_PERSONALE` and in `CREDIT_CARDS`. Only include personal
     # repayment items that are NOT tracked as credit cards here.
     repayments_non_card = r2(
-        sum(v for k, v in REPAYMENTS_PERSONALE.items() if k not in CREDIT_CARDS)
+        sum(value for key, value in REPAYMENTS_PERSONALE.items() if key not in CREDIT_CARDS)
     )
 
-    v = {
+    costs = {
         "Abonamente comune (jum. mea)": jumatate(ABONAMENTE_COMUNE),
         "Facturi comune (jum. mea)": jumatate(FACTURI_COMUNE),
         "Abonamente personale": total(ABONAMENTE_PERSONALE),
@@ -273,23 +283,23 @@ def costuri_baza_eu() -> dict[str, float]:
         "Transport": TRANSPORT_EU,
         "Economii lunare": ECONOMII_LUNARE,
     }
-    v["TOTAL"] = r2(sum(v.values()))
-    return v
+    costs["TOTAL"] = r2(sum(costs.values()))
+    return costs
 
 
 def costuri_baza_mama() -> dict[str, float]:
-    v = {
+    costs = {
         "Contributie bunica": BUNICA_PLATIT_DE_MAMA,
         "Transport": TRANSPORT_MAMA,
     }
-    v["TOTAL"] = r2(sum(v.values()))
-    return v
+    costs["TOTAL"] = r2(sum(costs.values()))
+    return costs
 
 
 def costuri_locuinta() -> dict[str, float]:
-    v = dict(COSTURI_LOCUINTA)
-    v["TOTAL"] = r2(sum(v.values()))
-    return v
+    costs = COSTURI_LOCUINTA.copy()
+    costs["TOTAL"] = r2(sum(costs.values()))
+    return costs
 
 
 def sumar_lunar(luna_raport: str | None) -> dict[str, Any]:
@@ -343,25 +353,22 @@ def money(x: float) -> str:
 def export_pdf(
     path: Path,
     rez: dict[str, Any],
-    loc: dict[str, float],
-    beu: dict[str, float],
-    bmama: dict[str, float],
     cards: dict[str, Any] | None = None,
 ) -> Path:
     if A4 is None:
         raise RuntimeError("reportlab is not installed; cannot export PDF")
 
     # Minimal, clean PDF similar to notebook
-    W = A4[0] - 2.4 * cm
-    S = _make_styles()
+    w = A4[0] - 2.4 * cm  # type: ignore
+    s = _make_styles()
 
     story = []
     header = Table(
         [
-            [Paragraph("Sumar Buget Lunar", S["title"])],
-            [Paragraph(rez["Luna"], S["subtitle"])],
+            [Paragraph("Sumar Buget Lunar", s["title"])],
+            [Paragraph(rez["Luna"], s["subtitle"])],
         ],
-        colWidths=[W],
+        colWidths=[w],
     )
     header.setStyle(
         TableStyle(
@@ -379,7 +386,7 @@ def export_pdf(
     rez_rows = [["Indicator", "Valoare"]] + [
         [k, money(v) if isinstance(v, (int, float)) else str(v)] for k, v in rez.items()
     ]
-    tbl = Table(rez_rows, colWidths=[W * 0.68, W * 0.32])
+    tbl = Table(rez_rows, colWidths=[w * 0.68, w * 0.32])
     tbl.setStyle(
         TableStyle(
             [
@@ -394,7 +401,7 @@ def export_pdf(
     # Credit cards table (if provided)
     if cards is not None:
         story.append(Spacer(1, 0.4 * cm))
-        story.append(Paragraph("Credit cards (repayments)", S["subtitle"]))
+        story.append(Paragraph("Credit cards (repayments)", s["subtitle"]))
         per = cards.get("per_card", {})
         card_rows = [
             [
@@ -422,13 +429,13 @@ def export_pdf(
         ctbl = Table(
             card_rows,
             colWidths=[
-                W * 0.22,
-                W * 0.12,
-                W * 0.12,
-                W * 0.12,
-                W * 0.12,
-                W * 0.14,
-                W * 0.06,
+                w * 0.22,
+                w * 0.12,
+                w * 0.12,
+                w * 0.12,
+                w * 0.12,
+                w * 0.14,
+                w * 0.06,
             ],
         )
         ctbl.setStyle(
@@ -440,10 +447,10 @@ def export_pdf(
         rec = cards.get("recommended_order", [])
         if rec:
             story.append(Spacer(1, 0.2 * cm))
-            story.append(Paragraph("Recommended payment order:", S["subtitle"]))
+            story.append(Paragraph("Recommended payment order:", s["subtitle"]))
             for i, (name, score) in enumerate(rec, start=1):
                 story.append(
-                    Paragraph(f"{i}. {name} — priority {score}", S["subtitle"])
+                    Paragraph(f"{i}. {name} — priority {score}", s["subtitle"])
                 )
 
     doc = SimpleDocTemplate(
@@ -459,26 +466,25 @@ def export_pdf(
 
 
 def _make_styles():
-    _ = getSampleStyleSheet()
-    styles = {}
-    styles["title"] = ParagraphStyle(
-        "title",
-        fontName="Helvetica-Bold",
-        fontSize=18,
-        textColor=colors.white,
-        alignment=TA_CENTER,
-    )
-    styles["subtitle"] = ParagraphStyle(
-        "subtitle",
-        fontName="Helvetica",
-        fontSize=10,
-        textColor=colors.HexColor("#aac4e0"),
-        alignment=TA_CENTER,
-    )
-    return styles
+    return {
+        "title": ParagraphStyle(
+            "title",
+            fontName="Helvetica-Bold",
+            fontSize=18,
+            textColor=colors.white,
+            alignment=TA_CENTER,  # type: ignore[arg-type]
+        ),
+        "subtitle": ParagraphStyle(
+            "subtitle",
+            fontName="Helvetica",
+            fontSize=10,
+            textColor=colors.HexColor("#aac4e0"),
+            alignment=TA_CENTER,  # type: ignore[arg-type]
+        ),
+    }
 
 
-def main(args):
+def main(parsed_args):
     """Run calculations and generate outputs based on CLI arguments."""
     try:
         locale.setlocale(locale.LC_TIME, "ro_RO.UTF-8")
@@ -486,13 +492,10 @@ def main(args):
         pass
 
     luna = datetime.now().astimezone().strftime("%B %Y")
-    out_dir = Path(args.out_dir)
+    out_dir = Path(parsed_args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Run calculations
-    loc = costuri_locuinta()
-    beu = costuri_baza_eu()
-    bmama = costuri_baza_mama()
     rez = sumar_lunar(luna)
     cards = credit_card_tracking()
 
@@ -500,50 +503,31 @@ def main(args):
     print(f"     Total cheltuieli: £{rez['TOTAL cheltuieli CASA']:,.2f}")
     print(f"     Ramas total: £{rez['RAMAS total casa']:,.2f}")
 
-    # Export CSVs if pandas available
-    if not args.no_csv and not args.dry_run:
-        try:
-            if pd is not None:
-                # Credit cards CSV
-                df = credit_cards_dataframe(cards)
-                if df is not None:
-                    csv_cards = out_dir / Path(
-                        f"credit_cards_{luna.replace(' ', '_')}.csv"
-                    )
-                    df.to_csv(csv_cards, index=False)
-                    print(f"[OK] CSV carduri generat: {csv_cards.name}")
-        except Exception as e:  # noqa: BLE001 - report and continue
-            print(f"Eroare la generarea CSV: {e}")
-    elif args.no_csv:
-        print("CSV generation skipped (--no-csv)")
-    elif args.dry_run:
-        print("Dry-run: CSVs not written")
 
     # Export PDF
     pdf_path = out_dir / Path(f"sumar_casa_{luna.replace(' ', '_')}.pdf")
-    if not args.no_pdf and not args.dry_run:
+    if not parsed_args.no_pdf and not parsed_args.dry_run:
         try:
             if A4 is not None:
-                p = export_pdf(pdf_path, rez, loc, beu, bmama, cards=cards)
+                p = export_pdf(pdf_path, rez, cards=cards)
                 print(f"[OK] PDF generat: {p.name}")
             else:
                 print("reportlab nu este instalat; PDF-ul nu a fost generat.")
         except Exception as e:  # noqa: BLE001 - report and continue
             print(f"Eroare la generarea PDF: {e}")
-    elif args.no_pdf:
+    elif parsed_args.no_pdf:
         print("PDF generation skipped (--no-pdf)")
-    elif args.dry_run:
+    elif parsed_args.dry_run:
         print("Dry-run: PDF not written")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Generate monthly budget report (PDF/CSV).",
+        description="Generate monthly budget report (PDF).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Edit the INPUTS section in the script to customize values.",
     )
     parser.add_argument("--no-pdf", action="store_true", help="Do not generate PDF")
-    parser.add_argument("--no-csv", action="store_true", help="Do not generate CSVs")
     parser.add_argument(
         "--out-dir",
         type=str,
