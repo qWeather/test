@@ -1,16 +1,15 @@
 #!/usr/bin/env python
 """
-Generate monthly budget report and export to PDF/CSV.
+Generate monthly budget report and export to PDF.
 
 Usage:
     python generate_budget.py
 
-This script generates budget calculations, credit card repayments
-and exports results to PDF and CSV files.
+This script generates budget calculations and credit card repayments,
+and exports results to PDF.
 
 Options:
     --no-pdf       Do not generate PDF
-    --no-csv       Do not generate CSVs
     --out-dir DIR  Output directory (default: current directory)
     --dry-run      Do not write files (prints actions)
 
@@ -23,11 +22,6 @@ import locale
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-
-try:
-    import pandas as pd
-except ImportError:
-    pd = None
 
 try:
     from reportlab.lib import colors
@@ -94,10 +88,10 @@ TRANSPORT_MAMA = 60.00
 FITNESS_AL_MEU = 72.00
 
 REPAYMENTS_PERSONALE = {
-    "Capital":  0.00,
+    "Capital": 0.00,
     "Vanquis": 10.00,
-    "PayPal":   0.00,
-    "Amazon":  32.20,
+    "PayPal": 0.00,
+    "Amazon": 32.20,
 }
 
 COSTURI_LOCUINTA = {
@@ -113,19 +107,19 @@ COSTURI_LOCUINTA = {
 # Balances are current outstanding amounts that need to be reimbursed to the cards.
 CREDIT_CARDS = {
     "Capital": {
-        "balance":      0.00,
+        "balance": 0.00,
         "direct_debit": 0.00,
-        "due_day":        28,
+        "due_day": 28,
     },
     "Vanquis": {
-        "balance":      317.10,
-        "direct_debit":  10.00,
-        "due_day":          30,
+        "balance": 317.10,
+        "direct_debit": 10.00,
+        "due_day": 30,
     },
     "PayPal": {
-        "balance":      0.00,
+        "balance": 0.00,
         "direct_debit": 0.00,
-        "due_day":       28,
+        "due_day": 28,
     },
 }
 
@@ -168,19 +162,6 @@ def credit_card_tracking() -> dict[str, Any]:
             days_until_due = due_day - today
         else:
             days_until_due = due_day + (days_in_month - today)
-        # priority formula: larger to_put and due soon increases priority
-        # allow manual override: if 'priority_override' present in CREDIT_CARDS entry, use it
-        if "priority_override" in info:
-            priority_score = float(info.get("priority_override", 0.0))
-        else:
-            # If there's no outstanding balance on the card, it should not be
-            # considered a payment priority (previously the formula added a
-            # time-based boost even for zero balances). Treat zero/negative
-            # balances as no-priority.
-            if bal <= 0.0:
-                priority_score = 0.0
-            else:
-                priority_score = to_put + (500.0 / max(1, days_until_due))
 
         per_card[name] = {
             "balance": r2(bal),
@@ -188,7 +169,6 @@ def credit_card_tracking() -> dict[str, Any]:
             "due_day": due_day,
             "days_until_due": int(days_until_due),
             "to_put_now": to_put,
-            "priority_score": r2(priority_score),
         }
         total_balances += bal
         total_direct_debits += dd
@@ -223,30 +203,6 @@ def credit_card_tracking() -> dict[str, Any]:
         ),
         "recommended_order": recommended,
     }
-
-
-def credit_cards_dataframe(cards: dict[str, Any]):
-    """Return a pandas DataFrame for credit cards tracking (or None if pandas missing)."""
-    if pd is None:
-        return None
-    per = cards.get("per_card", {})
-    rows = []
-    for name, info in per.items():
-        rows.append(
-            {
-                "card": name,
-                "balance": info.get("balance", 0.0),
-                "direct_debit": info.get("direct_debit", 0.0),
-                "due_day": info.get("due_day", None),
-                "days_until_due": info.get("days_until_due", None),
-                "to_put_now": info.get("to_put_now", 0.0),
-                "priority_score": info.get("priority_score", 0.0),
-            }
-        )
-    df = pd.DataFrame(rows)
-    # sort by priority descending
-    df = df.sort_values(by=["priority_score", "to_put_now"], ascending=[False, False])
-    return df
 
 
 # =============================================================
@@ -351,9 +307,9 @@ def money(x: float) -> str:
 
 
 def export_pdf(
-    path: Path,
-    rez: dict[str, Any],
-    cards: dict[str, Any] | None = None,
+        path: Path,
+        rez: dict[str, Any],
+        cards: dict[str, Any] | None = None,
 ) -> Path:
     if A4 is None:
         raise RuntimeError("reportlab is not installed; cannot export PDF")
@@ -411,7 +367,6 @@ def export_pdf(
                 "Due day",
                 "Days until due",
                 "To put now",
-                "Priority",
             ]
         ]
         for name, info in per.items():
@@ -423,35 +378,23 @@ def export_pdf(
                     str(info.get("due_day", "")),
                     str(info.get("days_until_due", "")),
                     money(info.get("to_put_now", 0.0)),
-                    str(info.get("priority_score", "")),
                 ]
             )
         ctbl = Table(
             card_rows,
             colWidths=[
-                w * 0.22,
+                w * 0.25,
+                w * 0.15,
+                w * 0.15,
                 w * 0.12,
-                w * 0.12,
-                w * 0.12,
-                w * 0.12,
-                w * 0.14,
-                w * 0.06,
+                w * 0.15,
+                w * 0.18,
             ],
         )
         ctbl.setStyle(
             TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#dee2e6"))])
         )
         story.append(ctbl)
-
-        # Recommended payment order (if present)
-        rec = cards.get("recommended_order", [])
-        if rec:
-            story.append(Spacer(1, 0.2 * cm))
-            story.append(Paragraph("Recommended payment order:", s["subtitle"]))
-            for i, (name, score) in enumerate(rec, start=1):
-                story.append(
-                    Paragraph(f"{i}. {name} — priority {score}", s["subtitle"])
-                )
 
     doc = SimpleDocTemplate(
         str(path),
@@ -502,7 +445,6 @@ def main(parsed_args):
     print(f"[OK] Calcule complete pentru {luna}")
     print(f"     Total cheltuieli: £{rez['TOTAL cheltuieli CASA']:,.2f}")
     print(f"     Ramas total: £{rez['RAMAS total casa']:,.2f}")
-
 
     # Export PDF
     pdf_path = out_dir / Path(f"sumar_casa_{luna.replace(' ', '_')}.pdf")
